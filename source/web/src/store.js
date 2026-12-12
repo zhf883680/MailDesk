@@ -19,6 +19,7 @@ export const state = reactive({
   notifications: { enabled: false, public_key: '', subscription_count: 0 },
   general: { sync_minutes: 5, fetch_limit: 40 },
   keyIsDefault: false,
+  passwordlessLogin: false,
   stats: emptyStats(),
 
   view: 'dashboard',
@@ -67,6 +68,7 @@ function applyBoot(d) {
   state.general = { sync_minutes: d.sync_minutes, fetch_limit: d.fetch_limit }
   state.stats = d.stats || emptyStats()
   state.keyIsDefault = !!d.key_is_default
+  state.passwordlessLogin = !!d.passwordless_login
   state.demo = !!d.demo
   state.version = d.version || ''
   state.authed = true

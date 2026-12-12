@@ -87,18 +87,19 @@ type ForwardRule struct {
 }
 
 type Config struct {
-	Salt          string        `json:"salt"`
-	LoginKeyHash  string        `json:"login_key_hash"`
-	KeyIsDefault  bool          `json:"key_is_default"`
-	AI            AIConfig      `json:"ai"`
-	Mailboxes     []Mailbox     `json:"mailboxes"`
-	Rules         []Rule        `json:"rules"`
-	Forward       ForwardConfig `json:"forward"`
-	ForwardRules  []ForwardRule `json:"forward_rules"`
-	Notifications PushConfig    `json:"notifications"`
-	SyncMinutes   int           `json:"sync_minutes"`
-	FetchLimit    int           `json:"fetch_limit"`
-	Demo          bool          `json:"demo"`
+	Salt              string        `json:"salt"`
+	LoginKeyHash      string        `json:"login_key_hash"`
+	KeyIsDefault      bool          `json:"key_is_default"`
+	PasswordlessLogin bool          `json:"passwordless_login"`
+	AI                AIConfig      `json:"ai"`
+	Mailboxes         []Mailbox     `json:"mailboxes"`
+	Rules             []Rule        `json:"rules"`
+	Forward           ForwardConfig `json:"forward"`
+	ForwardRules      []ForwardRule `json:"forward_rules"`
+	Notifications     PushConfig    `json:"notifications"`
+	SyncMinutes       int           `json:"sync_minutes"`
+	FetchLimit        int           `json:"fetch_limit"`
+	Demo              bool          `json:"demo"`
 }
 
 const defaultLoginKey = "admin123"
@@ -296,6 +297,12 @@ func (cm *ConfigManager) CheckLoginKey(key string) bool {
 	want := cm.cfg.LoginKeyHash
 	got := hashKey(cm.cfg.Salt, key)
 	return subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1
+}
+
+func (cm *ConfigManager) IsPasswordlessLogin() bool {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+	return cm.cfg.PasswordlessLogin
 }
 
 func (cm *ConfigManager) SetLoginKey(key string) error {

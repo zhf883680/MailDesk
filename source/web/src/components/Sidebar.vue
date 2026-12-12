@@ -103,7 +103,7 @@ function compose() {
     <div class="side-foot">
       <button class="icon-btn" title="设置" @click="emit('open-settings', state.mailboxes.length ? 'ai' : 'mailboxes')"><Icon name="settings" :size="17" /></button>
       <button class="icon-btn" title="同步邮件" @click="syncAll"><Icon name="refresh" :size="16" :class="{ spin: state.syncing }" /></button>
-      <button class="icon-btn" title="退出登录" @click="logout"><Icon name="logout" :size="16" /></button>
+      <button v-if="!state.passwordlessLogin" class="icon-btn" title="退出登录" @click="logout"><Icon name="logout" :size="16" /></button>
       <span class="status">
         <template v-if="state.syncing">{{ state.syncLabel || '同步中…' }}</template>
         <template v-else-if="state.stats.pending_ai">{{ state.stats.pending_ai }} 封待 AI 处理</template>

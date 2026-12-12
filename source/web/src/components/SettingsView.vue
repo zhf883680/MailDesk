@@ -459,8 +459,18 @@ async function testPushNotification() {
 }
 
 /* ---------------- 安全 ---------------- */
-const sec = reactive({ current: '', next: '', confirm: '' })
+const sec = reactive({
+  current: '',
+  next: '',
+  confirm: '',
+  passwordless: state.passwordlessLogin,
+})
 const secSaving = ref(false)
+const secModeSaving = ref(false)
+
+watch(() => state.passwordlessLogin, (enabled) => {
+  sec.passwordless = enabled
+})
 
 async function saveKey() {
   if (sec.next.length < 6) { toast('新密钥至少 6 位', 'err'); return }
@@ -475,6 +485,25 @@ async function saveKey() {
     toast(e.message, 'err')
   } finally {
     secSaving.value = false
+  }
+}
+
+async function saveAccessMode() {
+  if (sec.passwordless && !window.confirm('开启免密后，任何能访问此服务地址的人都可以直接查看邮件和修改设置。确定开启吗？')) {
+    sec.passwordless = state.passwordlessLogin
+    return
+  }
+  secModeSaving.value = true
+  try {
+    const enabled = sec.passwordless
+    await api.saveSecurity({ passwordless_login: enabled })
+    toast(enabled ? '已开启免密进入' : '已关闭免密进入')
+    await reloadBoot()
+  } catch (e) {
+    sec.passwordless = state.passwordlessLogin
+    toast(e.message, 'err')
+  } finally {
+    secModeSaving.value = false
   }
 }
 
@@ -944,8 +973,25 @@ const vTrans = '{{translation}}'
         <!-- 安全 -->
         <template v-if="tab === 'security'">
           <section class="settings-section">
+            <h3>免密进入</h3>
+            <p class="desc">开启后，访问 MailDesk 时不再显示登录页，也不需要输入访问密钥。适合仅在本机或完全可信的内网环境中使用。</p>
+            <label class="switch">
+              <input type="checkbox" v-model="sec.passwordless" />
+              <span class="track"></span>免密进入系统
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" :disabled="secModeSaving || sec.passwordless === state.passwordlessLogin" @click="saveAccessMode">
+                <Icon name="shield" :size="14" /> {{ secModeSaving ? '保存中…' : '保存访问方式' }}
+              </button>
+            </div>
+            <div class="hint" style="color: var(--red); margin-top: 10px">
+              安全提示：开启后，任何能访问当前地址的人都可以直接查看邮件、发信和修改全部设置。公网部署请保持关闭。
+            </div>
+          </section>
+
+          <section class="settings-section">
             <h3>访问密钥</h3>
-            <p class="desc">登录此邮件台所需的唯一密钥。修改后请立即记下，遗忘只能通过命令行重置。</p>
+            <p class="desc">登录此邮件台所需的唯一密钥；开启免密时会暂时跳过密钥验证，关闭后恢复使用。修改后请立即记下，遗忘只能通过命令行重置。</p>
 
             <div class="field">
               <label>当前密钥</label>
@@ -969,7 +1015,7 @@ const vTrans = '{{translation}}'
 
           <section class="settings-section">
             <h3>登录保护</h3>
-            <p class="desc">防暴力破解策略，规则如下：</p>
+            <p class="desc">关闭免密进入后生效的防暴力破解策略，规则如下：</p>
             <div style="display: grid; gap: 10px; font-size: 12.5px; line-height: 1.7; color: var(--ink-2)">
               <div>· 同一 IP 连续 <strong>3 次</strong> 输入错误密钥后，该 IP 立即锁定。</div>
               <div>· 锁定记录仅保存在内存中，<strong>重启程序</strong>才会解除，界面不会提供解锁入口。</div>

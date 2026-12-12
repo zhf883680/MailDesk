@@ -227,6 +227,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) authorized(r *http.Request) bool {
+	if s.cm.IsPasswordlessLogin() {
+		return true
+	}
 	c, err := r.Cookie("md_token")
 	if err != nil || c.Value == "" {
 		return false
@@ -345,18 +348,19 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		pushStatus = s.push.Status()
 	}
 	ok(w, map[string]interface{}{
-		"mailboxes":      mbs,
-		"ai":             aiCfg,
-		"rules":          cfg.Rules,
-		"forward":        fwd,
-		"forward_rules":  cfg.ForwardRules,
-		"notifications":  pushStatus,
-		"sync_minutes":   cfg.SyncMinutes,
-		"fetch_limit":    cfg.FetchLimit,
-		"key_is_default": cfg.KeyIsDefault,
-		"demo":           cfg.Demo,
-		"stats":          s.stats(),
-		"version":        appVersion,
+		"mailboxes":          mbs,
+		"ai":                 aiCfg,
+		"rules":              cfg.Rules,
+		"forward":            fwd,
+		"forward_rules":      cfg.ForwardRules,
+		"notifications":      pushStatus,
+		"sync_minutes":       cfg.SyncMinutes,
+		"fetch_limit":        cfg.FetchLimit,
+		"key_is_default":     cfg.KeyIsDefault,
+		"passwordless_login": cfg.PasswordlessLogin,
+		"demo":               cfg.Demo,
+		"stats":              s.stats(),
+		"version":            appVersion,
 	})
 }
 
@@ -1051,19 +1055,41 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, parts []
 		ok(w, in)
 	case "security":
 		var in struct {
-			CurrentKey string `json:"current_key"`
-			NewKey     string `json:"new_key"`
+			CurrentKey        string `json:"current_key"`
+			NewKey            string `json:"new_key"`
+			PasswordlessLogin *bool  `json:"passwordless_login"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(w, 400, "请求格式错误")
 			return
 		}
-		if !s.cm.CheckLoginKey(strings.TrimSpace(in.CurrentKey)) {
-			fail(w, 400, "当前密钥不正确")
+		newKey := strings.TrimSpace(in.NewKey)
+		if newKey == "" && in.PasswordlessLogin == nil {
+			fail(w, 400, "没有需要保存的安全设置")
 			return
 		}
-		if err := s.cm.SetLoginKey(strings.TrimSpace(in.NewKey)); err != nil {
-			fail(w, 400, err.Error())
+		if newKey != "" {
+			if !s.cm.CheckLoginKey(strings.TrimSpace(in.CurrentKey)) {
+				fail(w, 400, "当前密钥不正确")
+				return
+			}
+			if len(newKey) < 6 {
+				fail(w, 400, "密钥至少 6 位")
+				return
+			}
+		}
+		if err := s.cm.Update(func(c *Config) error {
+			if newKey != "" {
+				c.Salt = randHex(16)
+				c.LoginKeyHash = hashKey(c.Salt, newKey)
+				c.KeyIsDefault = false
+			}
+			if in.PasswordlessLogin != nil {
+				c.PasswordlessLogin = *in.PasswordlessLogin
+			}
+			return nil
+		}); err != nil {
+			fail(w, 500, err.Error())
 			return
 		}
 		ok(w, nil)
