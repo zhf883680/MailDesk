@@ -107,6 +107,7 @@ async function submit() {
 
         <div v-else class="login-hint">
           <div>· 同一 IP 连续输错 3 次将锁定，重启程序才能解锁。</div>
+          <div>· 登录状态会缓存 30 天，程序重启后无需重新输入密钥。</div>
           <div>· 首次使用默认密钥 <code>admin123</code>，登录后请到「设置 · 安全」修改。</div>
         </div>
       </div>

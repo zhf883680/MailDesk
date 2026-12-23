@@ -21,30 +21,34 @@ type ipState struct {
 }
 
 type Server struct {
-	cm       *ConfigManager
-	st       *Store
-	ai       *AIService
-	fw       *Forwarder
-	push     *PushService
-	mu       sync.Mutex
-	sessions map[string]time.Time
-	ips      map[string]*ipState
-	syncing  map[string]bool
-	started  time.Time
-	static   http.Handler
+	cm          *ConfigManager
+	st          *Store
+	ai          *AIService
+	fw          *Forwarder
+	push        *PushService
+	mu          sync.Mutex
+	sessions    map[string]time.Time
+	sessionFile string
+	ips         map[string]*ipState
+	syncing     map[string]bool
+	started     time.Time
+	static      http.Handler
 }
 
 const maxLoginFails = 3
-const sessionTTL = 30 * 24 * time.Hour
 
 func newServer(cm *ConfigManager, st *Store, ai *AIService, fw *Forwarder, push *PushService, static http.Handler) *Server {
-	return &Server{
+	s := &Server{
 		cm: cm, st: st, ai: ai, fw: fw, push: push, static: static,
 		sessions: map[string]time.Time{},
 		ips:      map[string]*ipState{},
 		syncing:  map[string]bool{},
 		started:  time.Now(),
 	}
+	if cm != nil {
+		s.initSessionPersistence(cm.dir)
+	}
+	return s
 }
 
 func clientIP(r *http.Request) string {
@@ -194,7 +198,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	delete(s.ips, ip)
 	token := randHex(24)
-	s.sessions[token] = time.Now().Add(sessionTTL)
+	key := sessionTokenKey(token)
+	s.sessions[key] = time.Now().Add(sessionTTL)
+	if err := s.saveSessionsLocked(); err != nil {
+		delete(s.sessions, key)
+		s.mu.Unlock()
+		fail(w, 500, "保存登录会话失败")
+		return
+	}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name: "md_token", Value: token, Path: "/", HttpOnly: true,
@@ -219,7 +230,10 @@ func (s *Server) handleLockStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie("md_token"); err == nil {
 		s.mu.Lock()
-		delete(s.sessions, c.Value)
+		delete(s.sessions, sessionTokenKey(c.Value))
+		if err := s.saveSessionsLocked(); err != nil {
+			log.Printf("[auth] 保存退出会话失败: %v", err)
+		}
 		s.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: "md_token", Value: "", Path: "/", MaxAge: -1})
@@ -234,14 +248,18 @@ func (s *Server) authorized(r *http.Request) bool {
 	if err != nil || c.Value == "" {
 		return false
 	}
+	key := sessionTokenKey(c.Value)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	exp, exists := s.sessions[c.Value]
+	exp, exists := s.sessions[key]
 	if !exists {
 		return false
 	}
 	if time.Now().After(exp) {
-		delete(s.sessions, c.Value)
+		delete(s.sessions, key)
+		if err := s.saveSessionsLocked(); err != nil {
+			log.Printf("[auth] 清理过期会话失败: %v", err)
+		}
 		return false
 	}
 	return true

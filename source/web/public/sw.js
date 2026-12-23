@@ -1,4 +1,4 @@
-const SW_VERSION = '1.6.0'
+const SW_VERSION = '1.6.1'
 
 self.addEventListener('install', (event) => {
   console.info(`[MailDesk SW] v${SW_VERSION} installing`)
